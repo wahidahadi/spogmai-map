@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="fa">
+<head>
+  <meta charset="UTF-8">
+  <title>نمای زنده سپوژمی و کاربران</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+  <style>
+    body {
+      margin: 0;
+      height: 100vh;
+      font-family: Tahoma, Arial, sans-serif;
+      direction: rtl;
+      display: flex;
+    }
+    #sidebar {
+      width: 30%;
+      background: #f9f9f9;
+      border-left: 1px solid #ddd;
+      padding: 20px;
+      overflow-y: auto;
+    }
+    #map {
+      flex: 1;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+    }
+    th, td {
+      border: 1px solid #ccc;
+      padding: 6px;
+      text-align: center;
+    }
+    th {
+      background: #eee;
+    }
+    input {
+      width: 100%;
+      padding: 6px;
+      margin-top: 4px;
+    }
+    button {
+      padding: 6px 10px;
+      background: #0078d7;
+      color: white;
+      border: none;
+      cursor: pointer;
+      margin-top: 5px;
+    }
+    button:hover {
+      background: #005fa3;
+    }
+    img.profile {
+      width: 60px;
+      height: 60px;
+      border-radius: 50%;
+      margin-top: 5px;
+    }
+  </style>
+</head>
+<body>
+  <div id="sidebar">
+    <h2>مدیریت کاربران و رستورانت‌ها</h2>
+    <form id="userForm">
+      <label>نام کاربر:</label>
+      <input type="text" id="username" required>
+      <label>شماره تماس:</label>
+      <input type="text" id="phone" required>
+      <label>تصویر پروفایل:</label>
+      <input type="file" id="photo" accept="image/*" required>
+      <button type="submit">نمایش موقعیت من</button>
+    </form>
+
+    <h3>لیست کاربران</h3>
+    <table id="userTable">
+      <thead>
+        <tr>
+          <th>نام</th>
+          <th>شماره تماس</th>
+          <th>عرض</th>
+          <th>طول</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <div id="map"></div>
+
+  <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+  <script>
+    // موقعیت سپوژمی
+    const spogmai = { name: "سپوژمی", lat: 34.5735, lng: 69.0472 };
+
+    // لایه‌های نقشه
+    const normalLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap'
+    });
+
+    const satelliteLayer = L.tileLayer('https://{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {
+      maxZoom: 20,
+      subdomains:['mt0','mt1','mt2','mt3'],
+      attribution: '© Google Satellite'
+    });
+
+    // نقشه روی سپوژمی
+    const map = L.map('map', {
+      center: [spogmai.lat, spogmai.lng],
+      zoom: 15,
+      layers: [normalLayer]
+    });
+
+    // کنترل تغییر بین نقشه‌ها
+    L.control.layers({
+      "نقشه معمولی": normalLayer,
+      "نمای ماهواره‌ای": satelliteLayer
+    }).addTo(map);
+
+    // آیکون اختصاصی سپوژمی (لوگوی رستورانت)
+    const spogmaiIcon = L.icon({
+      iconUrl: "https://upload.wikimedia.org/wikipedia/commons/6/6e/Food_icon.png", // نمونه لوگو
+      iconSize: [50, 50],
+      iconAnchor: [25, 50],
+      popupAnchor: [0, -50]
+    });
+
+    // مارکر سپوژمی
+    L.marker([spogmai.lat, spogmai.lng], { icon: spogmaiIcon }).addTo(map)
+      .bindPopup(`<b>${spogmai.name}</b><br>قرغه، کابل`).openPopup();
+
+    // دایره اطراف سپوژمی
+    L.circle([spogmai.lat, spogmai.lng], {
+      color: "blue",
+      fillColor: "#30f",
+      fillOpacity: 0.2,
+      radius: 500
+    }).addTo(map);
+
+    // لیست کاربران
+    const userTable = document.querySelector("#userTable tbody");
+    const userForm = document.getElementById("userForm");
+    let users = [];
+
+    function renderUsers() {
+      userTable.innerHTML = "";
+      users.forEach(u => {
+        const row = document.createElement("tr");
+        row.innerHTML = `<td>${u.name}</td><td>${u.phone}</td><td>${u.lat}</td><td>${u.lng}</td>`;
+        userTable.appendChild(row);
+
+        // آیکون اختصاصی با تصویر پروفایل
+        const userIcon = L.icon({
+          iconUrl: u.photo,
+          iconSize: [50, 50],
+          iconAnchor: [25, 50],
+          popupAnchor: [0, -50]
+        });
+
+        const popupContent = `
+          <b>${u.name}</b><br>
+          شماره تماس: ${u.phone}<br>
+          <img src="${u.photo}" class="profile">
+        `;
+        L.marker([u.lat, u.lng], { icon: userIcon }).addTo(map).bindPopup(popupContent);
+      });
+    }
+
+    userForm.addEventListener("submit", function(e) {
+      e.preventDefault();
+      const username = document.getElementById("username").value;
+      const phone = document.getElementById("phone").value;
+      const photoFile = document.getElementById("photo").files[0];
+
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(pos => {
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+
+          const reader = new FileReader();
+          reader.onload = function(event) {
+            const photoURL = event.target.result;
+            users.push({ name: username, phone: phone, lat: lat, lng: lng, photo: photoURL });
+            renderUsers();
+            userForm.reset();
+          };
+          reader.readAsDataURL(photoFile);
+        });
+      } else {
+        alert("مرورگر شما از موقعیت‌یابی پشتیبانی نمی‌کند.");
+      }
+    });
+  </script>
+</body>
+</html>
